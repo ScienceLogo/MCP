@@ -1,8 +1,29 @@
 # Changelog
 
-The first two numbers of each version name the ScienceLogo language version
-it supports: version `0.2.x` works with language version `0.2`. The third
+The first two numbers of each version identify the ScienceLogo language version
+it supports. Server `0.3.x` works with language version `0.3`. The third
 number counts the server's own releases for that language version.
+
+## 0.3.0
+
+### Added
+
+- `declare_author` credits a workflow author by name, with optional ORCID,
+  affiliation and contribution. It can append a credit or replace one by
+  position, including when two authors share a name.
+- `outline` lists authors in declaration order. Use `author:1`, `author:2`
+  and so on to read or remove individual credits.
+- The agent guide explains how ScienceLogo Documenter 0.3.0 presents credits
+  on the website and in the PDF booklet, and how to declare performers separately.
+
+### Changed
+
+- The container now uses ScienceLogo 0.3 for validation, assessment, syntax
+  conversion, the language reference and the default version of new libraries.
+- Header edits keep credits before imports and includes. Moving or removing
+  the first method item preserves the workflow credits and imports.
+- Reading a single item in compact syntax now uses the reference translator
+  even when the source is written in verbose syntax.
 
 ## 0.2.0
 

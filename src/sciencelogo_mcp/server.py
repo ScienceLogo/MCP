@@ -29,9 +29,10 @@ from sciencelogo_mcp.workspace import (
 )
 
 INSTRUCTIONS = (
-    "Writes and checks ScienceLogo workflows and libraries. Read the resource "
-    "sciencelogo://guide before writing; every write is checked by the ScienceLogo "
-    "reader and a rejected write changes nothing."
+    "Writes and checks ScienceLogo 0.3 workflows and libraries. Read sciencelogo://guide "
+    "before writing. Documenter 0.3.0 displays author credits in declaration order. "
+    "Declare performers separately. The reader checks every write and a rejected "
+    "write changes nothing."
 )
 
 
@@ -123,9 +124,9 @@ def create_server(helper: RacketHelper | None = None, root: Path | None = None) 
 
     @server.tool()
     def outline(entry: str, *, ctx: Context) -> dict[str, Any]:
-        """The structure of a valid workflow or library: its title and summary,
-        every item with its kind, name and file, and its stages, phases,
-        procedures, performers and imports."""
+        """Show the title, summary, authors in credit order, items, stages, phases,
+        procedures, performers and imports. Author items are numbered from 1
+        in the same order as the authors list."""
         share_client_folders(ctx)
         path = workspace.entry_path(entry)
         status = workspace.check(path)
@@ -144,6 +145,7 @@ def create_server(helper: RacketHelper | None = None, root: Path | None = None) 
             "kind": workspace.kind_of(path),
             "title": structure["title"],
             "about": structure["about"],
+            "authors": structure["authors"],
             "items": [item.describe(root) for item in items],
             "stages": [
                 {
@@ -197,16 +199,13 @@ def create_server(helper: RacketHelper | None = None, root: Path | None = None) 
             found = workspace.find(path, kind, name)
             if found is None:
                 raise WriteError(f"no {kind} named {name}")
-            if syntax_form == "compact":
-                text = read_text(found.file)[found.start : found.end]
-            else:
-                text = helper.request(
-                    "translate",
-                    file=str(found.file),
-                    to="verbose",
-                    start=found.start_position,
-                    end=found.end_position,
-                )["text"]
+            text = helper.request(
+                "translate",
+                file=str(found.file),
+                to=syntax_form,
+                start=found.start_position,
+                end=found.end_position,
+            )["text"]
             return {"item": item, "file": relative(found.file, root), "text": text}
         files = [path] + [
             Path(i.name)
@@ -305,7 +304,8 @@ def create_server(helper: RacketHelper | None = None, root: Path | None = None) 
 
     @server.tool()
     def remove_item(entry: str, item: str, *, ctx: Context) -> dict[str, Any]:
-        """Remove an item (`kind:name`) with the comments just before it."""
+        """Remove an item (`kind:name`) with the comments just before it.
+        Use `author:1` for the first credit. Later credits are renumbered."""
         share_client_folders(ctx)
         kind, name = item_ref(item)
         return workspace.remove(workspace.entry_path(entry), kind, name)
@@ -330,6 +330,37 @@ def create_server(helper: RacketHelper | None = None, root: Path | None = None) 
         """Set the workflow's title and its summary (about); either can be left as it is."""
         share_client_folders(ctx)
         return workspace.set_header(workspace.entry_path(entry), title, about)
+
+    @server.tool()
+    def declare_author(
+        entry: str,
+        name: str,
+        orcid: str | None = None,
+        affiliation: str | None = None,
+        contribution: str | None = None,
+        position: int | None = None,
+        *,
+        ctx: Context,
+    ) -> dict[str, Any]:
+        """Credit a person who described the workflow. Supply nonblank text.
+
+        Omit `position` to append a credit, even for a repeated name. Give an
+        existing position from `outline` (starting at 1) to replace that whole
+        credit. Omitted optional fields are cleared on replacement. Documenter
+        0.3.0 lists authors in this order. Use `declare_performer` for a stage
+        or call that refers to this person with `by`.
+        """
+        share_client_folders(ctx)
+        path = workspace.entry_path(entry)
+        if workspace.kind_of(path) == "library":
+            raise WriteError("authors belong in the entry workflow header")
+        line = syntax.author(name, orcid, affiliation, contribution)
+        if position is not None:
+            return workspace.insert(path, line, replaces=("author", str(position)))
+        content = workspace.add_after_preamble(
+            read_text(path), line, workspace.items(path), before_imports=True
+        )
+        return workspace.commit(path, {path: content})
 
     @server.tool()
     def declare_performer(
@@ -547,13 +578,13 @@ def create_server(helper: RacketHelper | None = None, root: Path | None = None) 
         share_client_folders(ctx)
         path = workspace.entry_path(entry)
         line = syntax.import_line(url, version, alias)
-        existing = workspace.find(path, "import", alias)
-        if existing is not None:
+        items = workspace.items(path)
+        if any(i.kind == "import" and i.name == alias for i in items):
             return declare(entry, "import", alias, line)
         content = read_text(path)
         if workspace.kind_of(path) == "library":
             return workspace.commit(path, {path: workspace.appended(path, path, content, line)})
-        return workspace.commit(path, {path: workspace.add_after_preamble(content, line)})
+        return workspace.commit(path, {path: workspace.add_after_preamble(content, line, items)})
 
     @server.tool()
     def describe_library(url: str, version: str, *, ctx: Context) -> dict[str, Any]:

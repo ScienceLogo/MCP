@@ -1,10 +1,10 @@
 FROM python:3.15-slim AS runtime
 
-ARG VERSION=0.2.0
+ARG VERSION=0.3.0
 ARG RACKET_VERSION=9.3
 ARG RACKET_SHA256=8f469b7e93645fc876594470d884775aafff7688f530fd38be873fb44c71ca6a
-ARG SCIENCELOGO_RELEASE=v0.2
-ARG SCIENCELOGO_CHECKSUM=6376e1556db72cac720792545b2302a5a6f5a8c2
+ARG SCIENCELOGO_RELEASE=v0.3
+ARG SCIENCELOGO_CHECKSUM=e009dac961160edfb7502bafde1a1648964d4491
 
 LABEL org.opencontainers.image.title="ScienceLogo MCP Server"
 LABEL org.opencontainers.image.description="Model Context Protocol server for writing and validating ScienceLogo workflows."

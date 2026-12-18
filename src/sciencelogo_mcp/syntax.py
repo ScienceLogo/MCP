@@ -83,6 +83,21 @@ def workflow_header(title: str | None, about: str | None) -> str:
     return "\n".join(lines)
 
 
+def author(
+    name: str,
+    orcid: str | None = None,
+    affiliation: str | None = None,
+    contribution: str | None = None,
+) -> str:
+    fields = {
+        "name": name,
+        "orcid": orcid,
+        "affiliation": affiliation,
+        "contribution": contribution,
+    }
+    return "author " + record({key: v for key, v in fields.items() if v is not None})
+
+
 def performer(name: str, fields: dict[str, Any]) -> str:
     return f"performer {name} {record(fields)}"
 

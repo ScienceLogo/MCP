@@ -142,6 +142,7 @@
 (define (library-structure entry)
   (hasheq 'title 'null
           'about 'null
+          'authors '()
           'items (map form->jsexpr (node-children (parse-sciencelogo-tree-file entry)))
           'stages '()
           'procedures '()
@@ -152,6 +153,11 @@
 (define (workflow-structure entry)
   (define model (read-workflow-model entry))
   (define tree (parse-sciencelogo-tree-file entry))
+  ;; The reader expands imports before the description and credits. Source
+  ;; edits need the header in its original order, before those imports.
+  (define-values (header rest)
+    (partition (lambda (form) (memq (node-kind form) '(about author)))
+               (node-children tree)))
   (define root (workflow-model-id model))
   (define names
     (make-immutable-hash
@@ -162,7 +168,12 @@
   (hasheq
    'title (text (workflow-model-title model))
    'about (description (workflow-model-description model))
-   'items (map form->jsexpr (node-children tree))
+   'authors (for/list ([a (workflow-model-authors model)])
+              (hasheq 'name (author-model-name a)
+                      'orcid (text (author-model-orcid a))
+                      'affiliation (text (author-model-affiliation a))
+                      'contribution (text (author-model-contribution a))))
+   'items (map form->jsexpr (append header rest))
    'stages (for/list ([s (workflow-model-stages model)])
              (hasheq 'name (format "~a" (stage-model-name s))
                      'about (description (stage-model-description s))

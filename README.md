@@ -12,16 +12,16 @@ message with the file, line and column.
 
 ## Tools
 
-Items are named `kind:name`, for example `stage:Measure`. Every tool that
-writes is checked by the reader, and a construct tool replaces an item of the
-same kind and name.
+Items are named `kind:name`, for example `stage:Measure`. A construct tool
+replaces an item of the same kind and name. Authors are identified by their
+position in the credits, starting at `author:1`, so people can share a name.
 
 **Reading and checking**
 
 | Tool | What it does |
 | --- | --- |
 | `check` | Runs the reader, the structural assessment and readability advice. |
-| `outline` | Lists every item, with the stages, phases, procedures, performers and imports. |
+| `outline` | Lists authors in credit order, every item, stages, phases, procedures, performers and imports. |
 | `read_workflow` | Returns a workflow in verbose or compact syntax, whole or one item; a file the current reader rejects is returned as stored. |
 | `language_reference` | Returns a manual page, the grammar, the changelog or an example of the installed release. |
 | `describe_library` | Shows what a library provides, its procedures and record interfaces, before it is imported. |
@@ -42,6 +42,7 @@ same kind and name.
 | Tool | What it writes |
 | --- | --- |
 | `set_workflow` | The workflow's title and summary. |
+| `declare_author` | Appends an author credit or replaces the credit at a given position. |
 | `declare_performer` | Who or what carries out work. |
 | `declare_resource` | A resource the method uses, such as an instrument. |
 | `declare_proposition` | A hypothesis, assumption or conclusion. |
@@ -67,6 +68,19 @@ New stages get their own file under `stages/`, and the advice returned with
 each write helps keep the workflow readable from the broad description down
 to the details.
 
+## Workflow authors
+
+[ScienceLogo Documenter 0.3.0](https://pypi.org/project/sciencelogo-documenter/0.3.0/)
+displays the workflow authors on the website overview and the PDF booklet's
+title page. The MCP server writes the credits into the workflow. Documenter
+can be run separately.
+
+Use `declare_author` with a `name` and optional `orcid`, `affiliation` and
+`contribution`. Credits appear in declaration order. Check `outline` for
+the current order. To replace the second credit, pass `position=2` with all
+the fields to keep. To remove it, call `remove_item` with `item="author:2"`.
+An author who also performs a step needs a separate `declare_performer`.
+
 ## MCP access
 
 The server is published with this identity:
@@ -82,8 +96,9 @@ It is discoverable in the official MCP Registry under
 
 - `https://registry.modelcontextprotocol.io/?q=sciencelogo`
 
-Local client configuration, with the package installed and Racket with the
-`sciencelogo` package on the `PATH` (or named by `SCIENCELOGO_MCP_RACKET`):
+For a local installation, install the server and ScienceLogo 0.3. Put
+Racket on the `PATH` or set `SCIENCELOGO_MCP_RACKET` to its executable.
+Use the following client configuration.
 
 ```json
 {
@@ -100,8 +115,8 @@ publish workflow fills in the release version and image tag when publishing.
 
 ## Versions
 
-The first two numbers of the server's version name the ScienceLogo language
-version it supports: `0.2.x` works with language 0.2. See
+The first two numbers of the server's version identify the ScienceLogo
+language version it supports. Server `0.3.x` works with language 0.3. See
 [CHANGELOG.md](CHANGELOG.md).
 
 ## Development

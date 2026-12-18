@@ -23,6 +23,7 @@ HEADER = "#lang sciencelogo"
 
 # Kinds as the tools name them, and the reader's kinds for each.
 KINDS: dict[str, tuple[str, ...]] = {
+    "author": ("author",),
     "stage": ("stage", "state-stage"),
     "procedure": ("to",),
     "performer": ("performer",),
@@ -53,10 +54,6 @@ COMMAND_KINDS = {
     "output",
     "implement",
 }
-
-
-TEXT_LITERAL = r'"(?:[^"\\]|\\.)*"'
-IMPORT_LINE = re.compile(rf"import\s+{TEXT_LITERAL}\s+at\s+{TEXT_LITERAL}\s+as\s+\S+")
 
 
 class WriteError(ToolError):
@@ -122,8 +119,17 @@ def skip_space_and_comments(content: str, index: int) -> int:
             newline = content.find("\n", index)
             index = len(content) if newline < 0 else newline + 1
         elif content.startswith("#|", index):
-            close = content.find("|#", index)
-            index = len(content) if close < 0 else close + 2
+            depth = 1
+            index += 2
+            while depth and index < len(content):
+                if content.startswith("#|", index):
+                    depth += 1
+                    index += 2
+                elif content.startswith("|#", index):
+                    depth -= 1
+                    index += 2
+                else:
+                    index += 1
         else:
             break
     return index
@@ -142,6 +148,33 @@ def string_end(content: str, index: int) -> int:
         else:
             i += 1
     raise WriteError("unterminated text literal")
+
+
+def header_form_end(content: str, start: int, kind: str) -> int:
+    """Locate the end of a validated header form that lacks a reader end token."""
+    index = skip_space_and_comments(content, start + len(kind))
+    if kind == "about":
+        return string_end(content, index)
+    if kind == "author":
+        # Author values are quoted text. Ignore brackets in text and comments.
+        while index < len(content):
+            if content[index] == "]":
+                return index + 1
+            index = string_end(content, index) if content[index] == '"' else index + 1
+            index = skip_space_and_comments(content, index)
+        raise WriteError("unterminated author declaration")
+
+    # A workflow import ends with its alias, in both compact and verbose syntax.
+    if content.startswith("library", index):
+        index = skip_space_and_comments(content, index + len("library"))
+        index = skip_space_and_comments(content, index + len("from"))
+    for keyword in ("at", "as"):
+        index = skip_space_and_comments(content, string_end(content, index))
+        index = skip_space_and_comments(content, index + len(keyword))
+    alias = re.match(r'[^\s\[\]();"#]+', content[index:])
+    if not alias:
+        raise WriteError("expected an import alias")
+    return index + alias.end()
 
 
 def header_end(content: str) -> int:
@@ -170,7 +203,7 @@ def preamble_end(content: str) -> int:
 
 def keyword_text(content: str, index: int, keyword: str) -> tuple[int, int] | None:
     """The span of `keyword "text"` at index, if it is there."""
-    if not re.match(rf"{keyword}\s", content[index:]):
+    if not re.match(rf'{keyword}(?=\s|"|;|#\|)', content[index:]):
         return None
     literal = skip_space_and_comments(content, index + len(keyword))
     return index, string_end(content, literal)
@@ -251,6 +284,7 @@ class Workspace:
         }
         texts: dict[Path, str] = {}
         result: list[Item] = []
+        author_count = 0
         previous_end: dict[Path, int] = {}
         covered_until: dict[Path, int] = {}
         for raw in structure["items"]:
@@ -271,12 +305,13 @@ class Workspace:
             if reader_kind == "stage" and raw["name"] in stage_ends:
                 end_point = stage_ends[raw["name"]]
             if end_point in (None, "null"):
-                if reader_kind == "about":
-                    end = string_end(content, skip_space_and_comments(content, start + 5))
-                else:
+                if reader_kind not in ("about", "author", "import"):
                     continue
+                end = header_form_end(content, start, reader_kind)
+                end_position = end + 1 - content.count("\r\n", 0, end)
             else:
-                end = offset(content, end_point["position"])
+                end_position = end_point["position"]
+                end = offset(content, end_position)
             lead = previous_end[file]
             previous_end[file] = end
             covered_until[file] = end
@@ -284,6 +319,10 @@ class Workspace:
                 continue
             kind = READER_KINDS.get(reader_kind, reader_kind)
             name = raw["name"] if raw["name"] not in (None, "null") else None
+            if kind == "author":
+                # Credits are ordered and two people can share a display name.
+                author_count += 1
+                name = str(author_count)
             result.append(
                 Item(
                     kind=kind,
@@ -294,7 +333,7 @@ class Workspace:
                     lead=lead,
                     reader_kind=reader_kind,
                     start_position=raw["start"]["position"],
-                    end_position=end_point["position"] if end_point not in (None, "null") else 0,
+                    end_position=end_position,
                 )
             )
         return result
@@ -421,7 +460,8 @@ class Workspace:
         line = f'include "{path}"'
         if file_kind(content) == "library":
             return self.appended(entry, entry, content, line)
-        includes = [i for i in self.items(entry) if i.kind == "include" and i.file == entry]
+        items = self.items(entry)
+        includes = [i for i in items if i.kind == "include" and i.file == entry]
         if include_after:
             anchor = self.find(entry, *include_after)
             if anchor is None or anchor.file != entry:
@@ -432,29 +472,26 @@ class Workspace:
             anchor = None
         if anchor is not None:
             return content[: anchor.end] + "\n" + line + content[anchor.end :]
-        return self.add_after_preamble(content, line)
-
-    def add_after_preamble(self, content: str, line: str) -> str:
-        """`line` after the header, the workflow title, the about text and the imports."""
-        index = header_end(content)
-        while True:
-            start = skip_space_and_comments(content, index)
-            span = (
-                keyword_text(content, start, "workflow")
-                or keyword_text(content, start, "about")
-                or self._import_span(content, start)
-            )
-            if span is None:
-                break
-            index = span[1]
-        if index == header_end(content):
-            return content[:index] + line + "\n" + content[index:]
-        return content[:index] + "\n" + line + content[index:]
+        return self.add_after_preamble(content, line, items)
 
     @staticmethod
-    def _import_span(content: str, start: int) -> tuple[int, int] | None:
-        match = IMPORT_LINE.match(content[start:])
-        return (start, start + match.end()) if match else None
+    def add_after_preamble(
+        content: str, line: str, items: list[Item], *, before_imports: bool = False
+    ) -> str:
+        """Append a credit before imports, or an import or include after them."""
+        index = preamble_end(content)
+        about = keyword_text(content, skip_space_and_comments(content, index), "about")
+        if about:
+            index = about[1]
+        for item in items:
+            if item.kind == "author" or (item.kind == "import" and not before_imports):
+                index = item.end
+        if index == header_end(content):
+            prefix = content[:index]
+            if not prefix.endswith("\n"):
+                prefix += "\n"
+            return prefix + line + "\n" + content[index:]
+        return content[:index] + "\n" + line + content[index:]
 
     def set_header(self, entry: Path, title: str | None, about: str | None) -> dict[str, Any]:
         """Set the workflow's title and about text, keeping whichever is not given."""
@@ -491,6 +528,8 @@ class Workspace:
 
     def move(self, entry: Path, kind: str, name: str, to_file: str) -> dict[str, Any]:
         """Move an item, with its comments, to another file of the workflow."""
+        if kind == "author":
+            raise WriteError("authors belong in the entry workflow header")
         item = self.find(entry, kind, name)
         if item is None:
             raise WriteError(f"no {kind} named {name}")

@@ -1,5 +1,6 @@
 cff-version: 1.2.0
-message: "v0.2.0 - First release: writes and checks ScienceLogo 0.2 workflows and libraries for AI agents."
+message: "v0.3.0 - Supports ScienceLogo 0.3 workflow authors and their contributions."
+version: 0.3.0
 title: ScienceLogo MCP Server
 type: software
 doi: 10.5281/zenodo.24085876
